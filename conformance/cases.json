@@ -1,0 +1,171 @@
+{
+  "specification": "0.2.0-draft.1",
+  "status": "candidate",
+  "fixture": {
+    "contract": {
+      "id": "example.echo",
+      "version": "1.0",
+      "operations": {
+        "run": {
+          "input": {
+            "type": "string"
+          },
+          "output": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "providers": {
+      "A": "prepend:A",
+      "B": "prepend:B"
+    },
+    "extension": {
+      "E": "prepend:E;continue;append:E"
+    }
+  },
+  "cases": [
+    {
+      "id": "C-001",
+      "requirements": [
+        "CORE-001"
+      ],
+      "scenario": "initialize empty composition",
+      "expect": {
+        "registered": 0
+      }
+    },
+    {
+      "id": "C-002",
+      "requirements": [
+        "CORE-003",
+        "CORE-004"
+      ],
+      "scenario": "consumer declares example.echo, no provider exists",
+      "expect": {
+        "error": "UNAVAILABLE"
+      }
+    },
+    {
+      "id": "C-003",
+      "requirements": [
+        "CORE-004"
+      ],
+      "scenario": "A and B enabled, unbound alias",
+      "expect": {
+        "error": "AMBIGUOUS"
+      }
+    },
+    {
+      "id": "C-004",
+      "requirements": [
+        "CORE-003"
+      ],
+      "scenario": "bind alias to A; submit x; disable A with B still enabled",
+      "expect": {
+        "results": [
+          "Ax"
+        ],
+        "error": "UNAVAILABLE"
+      }
+    },
+    {
+      "id": "C-005",
+      "requirements": [
+        "CORE-005"
+      ],
+      "scenario": "invoke A with integer input",
+      "expect": {
+        "error": "INVALID_INPUT",
+        "providerCalls": 0
+      }
+    },
+    {
+      "id": "C-006",
+      "requirements": [
+        "CORE-006"
+      ],
+      "scenario": "provider returns integer instead of string",
+      "expect": {
+        "error": "INVALID_OUTPUT"
+      }
+    },
+    {
+      "id": "C-007",
+      "requirements": [
+        "CORE-009"
+      ],
+      "scenario": "external caller directly invokes private child A",
+      "expect": {
+        "error": "PRIVATE_SCOPE",
+        "providerCalls": 0
+      }
+    },
+    {
+      "id": "C-008",
+      "requirements": [
+        "CORE-010",
+        "CORE-011"
+      ],
+      "scenario": "register E without activation; invoke A with x; then explicitly activate E for example.echo@1.0; invoke again",
+      "expect": {
+        "results": [
+          "Ax",
+          "AExE"
+        ],
+        "activatedOrder": [
+          "E",
+          "A"
+        ]
+      }
+    },
+    {
+      "id": "C-009",
+      "requirements": [
+        "CORE-012"
+      ],
+      "scenario": "extension calls continuation twice",
+      "expect": {
+        "error": "CONTINUATION_REUSED",
+        "providerCalls": 1
+      }
+    },
+    {
+      "id": "C-010",
+      "requirements": [
+        "CORE-012"
+      ],
+      "scenario": "active E is disabled, invoke A",
+      "expect": {
+        "error": "EXTENSION_UNAVAILABLE",
+        "providerCalls": 0
+      }
+    },
+    {
+      "id": "C-011",
+      "requirements": [
+        "CORE-007",
+        "CORE-008"
+      ],
+      "scenario": "two concurrent calls with distinct context data; no domain-specific interpretation",
+      "expect": {
+        "separateContexts": true,
+        "automaticAdapterActivation": false
+      }
+    },
+    {
+      "id": "C-012",
+      "requirements": [
+        "CORE-003",
+        "CORE-008"
+      ],
+      "scenario": "replace A binding with B; invoke same consumer with x",
+      "expect": {
+        "results": [
+          "Bx"
+        ],
+        "consumerSourceChanged": false
+      }
+    }
+  ]
+}

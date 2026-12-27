@@ -1,96 +1,36 @@
-# Универсальные точки расширения контрактов
+# Universal Contract Extension Points
 
-Статус: испытанный прототип общего механизмa перехвата. Production-реализация и вложенные области пока не утверждены.
+Status: candidate generic interception mechanism. Production execution and nested scopes remain unapproved.
 
-## 1. Обязательный принцип
+Any published contract operation MUST be extensible at the generic invocation boundary without application-specific hooks, future knowledge or source edits. One mechanism applies across external clients, nested module calls, explicitly targeted providers and composite groups. Public API routes MUST NOT bypass an active chain. Direct handler access is not a public interface.
 
-Любой опубликованный контракт и каждая его операция расширяемы по общему протоколу независимо от предметной области. Никакой разработчик прикладного модуля не обязан заранее добавлять специальные hooks, знать будущие расширения или переписывать собственный код. Расширение подключается к границе вызова в конфигурации композиции.
+## Scope and declaration
 
-Один и тот же механизм действует при входе через внешний клиент, вызове из модуля, обращении к конкретному экземпляру поставщика и вызове внутри составной группы. Ни один маршрут через публичный API не вправе обходить зарегистрированную цепочку расширений. Прямой доступ к внутреннему обработчику не является частью публичного API.
+The unit of interception is an operation of an exact versioned contract after availability and access checks. Selectors may target all calls (explicit global activation only), a group, a provider, a contract and exact version, or one operation with additional scope constraints. Unknown selectors MUST be rejected, not ignored. Future nested scopes need a separate specification. Do not enumerate original consumers.
 
-## 2. Точка и масштаб
-
-Единица перехвата — вызов операции версионированного контракта, уже прошедший проверку доступности и полномочий. Селектор определяет область применения:
-
-- вся композиция (общая политика для всех её вызовов);
-- конкретная группа, включая явно выбранные вложенные области;
-- конкретный поставщик/экземпляр модуля;
-- контракт и его версия независимо от того, какой поставщик его реализует;
-- одна операция контракта; при необходимости дополнительное ограничение по указанной области.
-
-Селекторы описываются в декларативной конфигурации; неизвестные контракт, версия, операция, группа или экземпляр не должны тихо игнорироваться. Указание версии обязательно для прикладного поля конкретного контракта. Глобальный перехват разрешён только явной активацией, а не вследствие отсутствующего поля. Никаких правил, перечисляющих исходных потребителей.
-
-## 3. Манифест расширения
-
-Расширение — отдельный модуль со своим идентификатором, версией, заявленными зависимостями и машиночитаемым перечнем поддерживаемых точек. Оно не объявляет себя вторым поставщиком чужого контракта только ради перехвата.
-
-Пример декларации (формат-кандидат):
-
+An extension is a module with its own identity, version, declared dependencies and machine-readable supported selectors; it does not masquerade as a second provider merely to intercept. See [manifest schema](schemas/manifest.schema.json). Example declaration (informative):
 ```json
-{
-  "id": "example.filter",
-  "protocol": "0.2",
-  "version": "0.1.0",
-  "provides": [],
-  "requires": [],
-  "intercepts": [
-    {"contract": "example.prompt.input", "version": "1.0", "operation": "submit"}
-  ]
-}
+{"id":"example.filter","protocol":"0.2","version":"0.1.0","provides":[],"requires":[],"intercepts":[{"contract":"example.text","version":"1.0","operation":"submit"}]}
 ```
+The composition explicitly activates a module and selector in order; see [composition schema](schemas/composition.schema.json). Activation grants no additional resource or private-scope permissions.
 
-Композиция явно активирует расширения в нужном порядке. Пример:
+## Execution
 
-```json
-{
-  "extensions": [
-    {"module": "example.filter", "match": {"contract": "example.prompt.input", "version": "1.0"}}
-  ]
-}
-```
+1. Determine actual caller, target, contract/version, operation and input.
+2. Check access, compatibility and input schema.
+3. Snapshot the active ordered extension chain.
+4. Invoke the first extension. It may validate, transform within the same contract, refuse, or invoke the next stage through its one-use continuation and inspect or transform its result.
+5. The last continuation invokes the original handler. Results return through only the executed stages in reverse order.
+6. Validate final output and return the outcome to the original caller.
 
-Декларация описывает возможности реализации, активация — решение сборщика. Конфигурация не даёт модулю права на ресурсы и не расширяет область приватности.
+The same around/continuation mechanism supports before and after. Short-circuiting is allowed only with a valid contract result or explicit refusal. A continuation belongs to exactly one invocation, does not resolve another provider or restart the chain, and is one-use by default to avoid repeated side effects. Repeat/retry behavior must be explicit in the contract. Every intermediate input and output must conform; an incompatible transform needs a separate adapter.
 
-## 4. Универсальный вызов
+## Order, failures and access
 
-1. Определить действительного вызывающего, поставщика, версию, операцию и исходный вход.
-2. Проверить право доступа, совместимость и схему входа.
-3. Определить активную цепочку расширений по селекторам на момент принятия вызова.
-4. Передать управление первому расширению. Каждый участник может проверить или преобразовать вход, отказать, передать управление следующему участнику посредством выданного continuation (next), получить его результат, проверить или преобразовать выход.
-5. Последний continuation вызывает исходный обработчик. Ответ возвращается в обратном порядке через реально выполненные расширения.
-6. Проверить конечный результат по тому же контракту и вернуть его исходному вызывающему.
+Order is determined by composition, not installation time. Recursive interceptions and repeated continuation calls fail explicitly. An unavailable or failed active mandatory extension fails closed; deactivation is an explicit configuration change. Choosing a different provider is not an escape. An external extension cannot access private children just because it intercepts a facade; an internal extension operates in its permitted scope. Extensions cannot bypass authorization. Record the actual contract, provider, chain, start and outcome; payload logging requires explicit authorization. Configuration changes affect new calls, not an in-flight chain.
 
-Один универсальный around/continuation обеспечивает до, после и вокруг операции. Нет необходимости изобретать разные виды перехватчиков на каждом модуле. Расширение вправе завершить вызов без next только если возвращает результат, удовлетворяющий исходному контракту, либо явно возвращает отказ. Это допускает, например, кэширование и проверку входа.
+## Conformance
 
-Continuation привязан к конкретному вызову, не является самостоятельным поиском поставщика и не перезапускает перехват с начала. По умолчанию он однократный, не допускает повторного исполнения побочных эффектов. Правила повторов должны быть отдельной явной частью контракта операции. Вход и выход проверяются на каждой границе; изменённые данные обязаны по-прежнему удовлетворять контракту. Вариант несовместимого преобразования — другой контракт и явно объявленный адаптер.
+Verify that baseline paths remain unchanged without an activated extension; that explicit activation intercepts direct, web and future consumers without their source edits; that alternate selected providers are intercepted; that unrelated operations are not intercepted by targeted filters and global activation covers new operations; ordered nested extensions return actual data in reverse; rejection stops handler execution; unavailable active policy does not silently bypass; invalid data, recursion, continuation reuse and crossing scope fail; deactivation restores baseline; and the inspector shows actual events but suppresses the inner animation of collapsed groups.
 
-## 5. Порядок, отказ и безопасность
-
-- Порядок детерминирован отдельной конфигурацией, не временем установки. Вход A → B → поставщик; выход поставщик → B → A.
-- Неявные рекурсивные повторные перехваты запрещены; цикл и повторный continuation дают типизированную ошибку, а не зависание.
-- Если активное обязательное расширение недоступно или ошиблось, вызов заканчивается отказом. Нельзя молча продолжить без него. Отключение политики — отдельное явное изменение конфигурации. Выбор другого поставщика не служит обходом.
-- Область приватности составного модуля не расширяется. Внешнему расширению не выдаётся возможность обращаться к приватным участникам только из-за перехвата фасада. Внутренний перехватчик действует внутри своей разрешённой области; публичные экспорты объявляются отдельно.
-- Возможность расширить операцию не означает наличие полномочий на её ресурсы. Проверка полномочий не может быть отменена расширением. Вход и выход анализируются по явной политике. В событиях не скрывать отказ или преобразование; значения чувствительных данных сохранять и показывать только по явно разрешённому режиму.
-- Фиксировать для каждого вызова исходный контракт/версию, фактического поставщика, упорядоченную цепочку, начало, результат или отказ. Изменение конфигурации влияет на новые вызовы, а не меняет цепочку уже выполняющегося запроса.
-
-## 6. Приёмочный эксперимент до утверждения реализации
-
-Текущий пример показывает дефект: обычный второй поставщик того же контракта создаёт AMBIGUOUS для веб-потребителя, а внешний прямой invoke прежнего промпта не проходит через обёртку. Поэтому точка расширения — требование к общему протоколу, а не ручная привязка каждого клиента.
-
-Подготовить тестовый фильтр, который изменяет разрешённый текст предсказуемым способом и отклоняет специально выбранный тестовый маркер. Проверить:
-
-1. Без регистрации фильтра прежний результат через прямой пользовательский ввод, веб-модуль и произвольный новый потребитель не изменён.
-2. Одна регистрация на контракте ввода пропускает через фильтр каждый из трёх входов; их манифесты, исходники и связи не изменены.
-3. Вызов того же контракта у явно выбранного другого поставщика тоже перехватывается.
-4. Неизвестная новая операция другого контракта не перехватывается точечным фильтром; общий селектор перехватывает её без изменения ядра.
-5. Два расширения имеют проверяемый прямой и обратный порядок; получают и возвращают фактически изменённые данные.
-6. Отклонённый вход не достигает исходного обработчика и модели; аварийное отключение активного фильтра не обходит его.
-7. Несовместимый вход/выход, рекурсия, второй next и попытка пересечь приватную границу дают явную ошибку.
-8. После явной деактивации расширения прежний результат восстанавливается без редактирования прикладных модулей.
-9. В конструкторе видны реальные переходы через фильтр и обратный ответ, а не искусственные линии. В свёрнутом составном модуле внутренняя трасса остаётся скрытой.
-
-Критерий: дальнейшие фильтры, аудиты, адаптеры, кэширование и другие расширения подключаются через этот один протокол, без специальных изменений ядра и потребителей. Конкретная реализация протокола принимается только после независимых испытаний.
-
-## Результат испытания
-
-Экспериментальный runtime реализует около-вызова: декларативные селекторы для всей композиции, группы, поставщика, контракта и операции, фиксированный порядок, одноразовый continuation и проверку схем на каждой стадии. Фильтр подключён только конфигурацией как приватный подмодуль группы prompt-input. Исходные веб, промпт, обработчик и модель не менялись. Публичный фильтр того же контракта отдельно проверен на альтернативном поставщике и новом потребителе. 41/41 тестов прошли. Вложенные группы, выборочные экспорты, межпроцессная изоляция, сохранённый аудит, отмена и гарантии при сбое ещё не проверены. Тестовый маркер BLOCK и префикс не являются реальной политикой безопасности.
+The historical experiment found that a second provider introduced ambiguity and direct invocation bypassed the wrapper; the generic mechanism was introduced in response. Historical tests are evidence only. They do not establish production safety, nested groups, selective exports, persistent audit, cancellation or crash guarantees. The illustrative filter marker is not a real security policy.

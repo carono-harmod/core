@@ -1,81 +1,37 @@
-# Регламент разработки модулей
+# Module Development
 
-Статус: кандидат v0.2. Применяется к экспериментам до утверждения production-протокола. Не зависит от назначения конечного приложения.
+Candidate protocol 0.2. Language-independent. This document describes intended rules; the historical implementation is experimental.
 
-## 1. Разделение ролей
+## Roles
 
-- **Автор контракта** определяет публичную операцию, смысл, данные, ошибки и независимые тестовые примеры.
-- **Поставщик** реализует опубликованный контракт, не зная потребителей.
-- **Потребитель** объявляет нужный контракт и использует его через локальный alias, не зная поставщика.
-- **Сборщик приложения** выбирает реализации, включает модули и задаёт явные связи. Не изменяет исходники реализаций для их сопряжения.
-- **Ядро** обеспечивает универсальный протокол. Не добавлять в ядро название, формат данных или особое правило конкретной предметной возможности.
+The contract author defines publicly observable semantics, schemas, errors and independent cases. The provider implements the published contract without knowing consumers. The consumer declares a contract via a local alias without knowing its provider. The integrator chooses implementations, explicit bindings and activation without modifying their sources. The core implements only the generic protocol. Roles may be held by one person, but their artifacts are distinct.
 
-Один человек может выполнять несколько ролей, но их артефакты разделяются.
+## Contract first
 
-## 2. Контракт прежде реализации
+An independent contract MUST specify its unique namespace, ID, exact version, owner, operation names, input/output schemas, required fields, values and units, preconditions, observable results, errors, access, state, side effects, retries, concurrency and cancellation where applicable. Include independent minimal valid, invalid and boundary cases. The generic envelope and domain contract are separate. Do not infer operations from similar names, invent future contracts without a concrete scenario, or change core source for a domain contract.
 
-Если подходящего контракта нет, создать независимый документ с уникальным пространством имён и именем возможности. Контракт должен содержать:
-1. Идентификатор, точную версию, владельца и краткую семантику.
-2. Имена операций, схемы входа и выхода, обязательность полей, значения и единицы измерения.
-3. Предусловия, наблюдаемые результаты, ошибки и правила доступа.
-4. Побочные эффекты, состояние, повтор вызова, конкурентное выполнение и отмену, если применимо.
-5. Минимальные валидные, невалидные и граничные примеры, которые выполняются без конкретной реализации.
+## Manifest
 
-Универсальный конверт и прикладной контракт — разные сущности. Названия и смыслы функций определяются соответствующим контрактом, не угадываются по сходству. Для нового контракта не менять исходники ядра. Не создавать общий контракт из предположений о будущем: сначала хотя бы один конкретный сценарий и наблюдаемый результат.
+See [manifest schema](schemas/manifest.schema.json). Implementation ID, implementation version, protocol version and cited contract versions are independent. Labels are display-only; dependency aliases are local. Each declared contract must exist and every provided operation must be implemented. Document configuration and state export/import separately. Exact matching is the candidate rule; compatibility ranges and production transport are not yet approved. Missing or incompatible capabilities fail explicitly.
 
-## 3. Манифест
+## Composition and binding
 
-Минимальный формат стенда:
+Store binding (consumer ID, alias, provider ID) outside the modules. Zero providers: unavailable; exactly one: unambiguous choice; more than one: explicit selection. An explicitly selected disabled provider is not automatically replaced. Required unavailable dependencies block readiness; optional dependencies fail when called, not at readiness. Required cycles are forbidden. No direct imports, internal tables, foreign configuration files or internal handlers; all interaction uses declared contracts and authorized boundaries.
 
-```json
-{
-  "id": "example.transform",
-  "version": "0.1.0",
-  "protocol": "0.2",
-  "provides": [{"contract": "example.text", "version": "1.0"}],
-  "requires": [
-    {"alias": "source", "contract": "example.records", "version": "1.0", "optional": false}
-  ]
-}
-```
+## Verification and change
 
-id идентифицирует реализацию, а не контракт. version — версия реализации; protocol — версия универсального взаимодействия; version у provides/requires — версия контракта. Эти версии независимы. label и описание — только отображение, не участвуют в связывании. Alias локален для потребителя. Ссылки на контракты должны существовать. Поставщик реализует все объявленные операции. Схема конфигурации и экспорт/импорт состояния документируются отдельно, если состояние есть.
+Implement against the published contract without inspecting future neighbors' internals. Verify discovery reflects declarations and actual calls produce semantic results. Test invalid input/output, missing and incompatible dependencies, replacement and no hidden fallback. Disable and replace a provider without changing core or consumer. Preserve original fixture and observed error if mismatched; fix the contract only if the normative contract is deficient; fix the implementation if it violates a clear contract. For a genuine universal protocol defect, add a domain-neutral regression case. Publish incompatible versions separately, with explicit adapters when required; rollback is configurable and state migration is distinct. Report pass, fail and unexecuted results; appearance or compilation is not acceptance.
 
-В текущем эксперименте версия должна совпасть точно; диапазоны ещё не утверждены. Нельзя объявлять совместимость, которую не подтвердили проверками. При отсутствии возможности или несовместимой версии манифест отклоняется либо зависимость становится недоступной. Нельзя превращать ошибку в незаметный обход.
+## Composite module
 
-## 4. Сборка и связывание
+A group declares a unique ID, public facade and private children. Only facade contracts are externally visible. Internal members use declared contracts within their allowed scope. External direct access and binding to private implementations fail. Caller identity is runtime-assigned; operator inspection is not authorization. Overlapping groups are forbidden in the candidate; nesting and selective exports require tests. This is logical API scope, not process isolation.
 
-Привязка состоит из id потребителя, alias и id поставщика. Хранится вне обоих модулей. Ноль поставщиков — явная ошибка недоступности, один — допустим однозначный выбор, больше одного — необходим выбор. Явно выбранный отключённый поставщик не заменяется автоматически. Обязательная недоступная зависимость блокирует работу потребителя; необязательная не блокирует, но её вызов возвращает ошибку. Обязательные циклы запрещены.
+## Extensions and third-party module ownership
 
-Не использовать внутренние классы, таблицы, файлы конфигурации или функции другого модуля. Всё взаимодействие через публичный контракт, технический конверт и проверку полномочий. Модуль не выбирает поставщика по названию или языку реализации. Новые возможности добавляются без изменения API ядра.
+Every published operation supports a generic extension boundary. Authors need not anticipate hooks or change their code; see [Extensions](EXTENSIONS.md). Existing modules and contracts are treated as immutable dependencies, with file hashes verified during integration (line-ending normalization may be explicitly declared). If integration is impossible, prove the universal protocol gap separately rather than editing third-party source. The constructor is a lab tool, not the implementation of its simulated entry modules.
 
-## 5. Проверка и изменение
+Publishing an interface or adapter does not oblige other parties to adopt it. A publisher declares its own version and dependencies; consumers voluntarily declare support; the integrator explicitly selects bindings and extensions. No automatic format guessing, implicit conversions, or domain agreements hidden in the technical context. A newly published interceptor does not activate itself. An incompatible input requires a versioned interface and selected adapter. Acceptance must prove the new path works, the old input rejects the incompatible payload, disabling the adapter preserves the old path, and existing module hashes are unchanged.
 
-1. Изолированно прочитать опубликованный контракт, написать реализацию, манифест и тесты соответствия. Не изучать внутренности будущего соседнего модуля.
-2. Подключить к стенду. Убедиться, что реестр показал реальные заявленные возможности и сформировал связи без специфичного кода.
-3. Вызвать операцию через API, сверить не только форму результата, но и семантику. Проверить ошибочные вход/выход, недоступность, несовместимость, замену и отсутствие скрытого fallback.
-4. Отключить поставщика, заменить другой реализацией, повторить операцию без изменения ядра и потребителя.
-5. При нестыковке сохранить исходные фикстуры, фактическое сообщение об ошибке и ожидаемое поведение. Если причина — пробел контракта, сначала исправить нормативный контракт, затем обновить тесты, манифест и реализацию. Если реализация нарушает ясный контракт, менять только реализацию. Если обнаружен универсальный дефект протокола, добавить минимальный регрессионный тест независимо от предметной области.
-6. Не удалять несовместимую версию молча. Публиковать новую версию и отдельный адаптер, когда требуется. Замена должна быть обратимой по конфигурации; миграция состояния является явной отдельной операцией.
-7. Принимать только наблюдаемый результат. Список пройденных и непройденных тестов обязателен. Успешный запуск, компиляция и нарисованная связь сами по себе не приёмка.
+## Prototype limits
 
-## 6. Границы текущей проверки
-
-Песочница не устанавливает модуль как исполняемый код в production; внешний код не считается доверенным. Реальный механизм загрузки, проверки прав и изоляции требует отдельной спецификации и испытания. Текущий асинхронный прототип не подтверждает дедлайны, отмену, безопасность, устойчивое выполнение, миграцию, повтор вызова после аварии или совместимость между процессами.
-
-
-## 7. Составной модуль (испытанный кандидат)
-
-Составная группа объявляет уникальный id, публичный фасад и список приватных внутренних модулей. Внешний поставщик и потребитель взаимодействуют через публичный контракт фасада. Внутренние участники обращаются друг к другу по обычным контрактам в общей области; публичного поставщика они используют только при объявленной зависимости. Внешнее обнаружение не возвращает приватные реализации; внешний прямой вызов и привязка отклоняются. Идентичность вызывающего модуля назначается механизмом вызова, а не принимается из произвольного запроса. Операторский инспектор может видеть внутренности; визуальная группировка не заменяет проверку API. Текущий прототип запрещает перекрывающиеся группы; вложенность и явные выборочные экспорты требуют отдельных испытаний. Это логическая граница, не песочница исполняемого кода.
-
-## 8. Расширение без правки потребителей
-
-Любая опубликованная операция обязана поддерживать расширение по универсальному протоколу на уровне границы вызова. Не требовать от прикладного автора специальных hooks и ручных перепривязок входов. Спецификация декларации, активации, порядка, continuation, приватности и приёмочных испытаний: [EXTENSIONS.md](EXTENSIONS.md). Статус: проверено на синтетическом прототипе; production не реализован.
-
-## 9. Неприкосновенность чужих модулей
-
-При добавлении или расширении модуля считать исходники, манифесты и опубликованные контракты уже подключённых сторонних модулей неизменяемыми. Разрешены новый модуль, его манифест и контракт, привязки/активация в конфигурации композиции. Интеграция не должна требовать изменения входов, существующих потребителей или поставщиков. Проверять это автоматически по контрольным суммам файлов исходной композиции (без различий CRLF/LF) (в песочнице: lab/compatibility-baseline.json). Если интеграция невозможна, отдельно доказать общий пробел протокола и исправить его универсально; не маскировать пробел правками чужого кода. GUI конструктора является испытательным инструментом, а не реализацией подключённых входных модулей.
-
-## 10. Добровольность контрактов и адаптеров
-
-Публикация контракта не означает согласие других участников. Автор вправе объявить только собственный интерфейс, реализацию или адаптер, с точной версией и явными зависимостями. Потребитель добровольно заявляет поддержку; владелец композиции явно подключает адаптер и его привязки. Старые потребители, контракты и исходники не меняются, не обязаны понимать новый формат. Несовпадение даёт явную ошибку; автоматические конвертации, угадывание формата и предметные соглашения в общем context запрещены. Контекст остаётся техническим конвертом, не способом обхода объявленного контрактного взаимодействия. Публикация перехватчика сама не активирует его. Для несовместимого нового входа публикуется отдельный версионированный контракт и явно выбираемый адаптер. Приёмка: новый вход работает, старый отвергает чужой payload, с отключённым адаптером старый остаётся работоспособным; контрольные суммы прежних модулей совпадают.
+The laboratory runtime does not establish production executable-code isolation, authorization, deadlines, cancellation, persistence, crash recovery, migration or cross-process interoperability. No such guarantees are inferred from tests.

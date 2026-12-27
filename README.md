@@ -1,5 +1,13 @@
-# Harmod Core
+# Harmod Core Specification
 
-Снимок экспериментального нейтрального ядра Harmod (protocol 0.2). Не production. Ядро маршрутизирует вызовы по объявленным контрактам и явным привязкам, поддерживает приватные области, расширения и диагностику. Не содержит прикладных модулей. В будущем загружает только закреплённые независимые версии пакетов.
+This repository is the authoritative, language-independent specification of the Harmod core protocol. It contains no runtime implementation. The current candidate is a laboratory protocol, not a production-certified release.
 
-Изменение ядра отдельно от разработки модулей. Код исходной песочницы не переносится автоматически и не изменяется этим репозиторием.
+- [Specification standard](SPECIFICATION-STANDARD.md): authoring, ownership and versioning.
+- [Core protocol](PROTOCOL.md): normative obligations and explicit open points.
+- [Module development](MODULES.md) and [extensions](EXTENSIONS.md): detailed candidate rules.
+- [Machine-readable schemas](schemas/): declarations and abstract envelopes.
+- [Conformance cases](conformance/): portable, implementation-independent test requirements.
+
+Implementations live in separate repositories, such as `core-js`, which preserves the experimental JavaScript reference runtime. Each implementation must reference an exact specification revision and independently demonstrate conformance. The old laboratory commit history is retained for traceability; no runtime is shipped from this specification's current tree.
+
+Package delivery and the runtime protocol are independent.
