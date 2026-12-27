@@ -53,6 +53,13 @@ Define tests before an independent implementation. Use portable fixtures and an 
 
 A test report MUST identify the exact specification, contract, implementation and fixture versions, environment, and passed, failed or unexecuted cases. Compilation alone is not conformance. Do not alter expected results to accommodate an implementation. A failing test against an ambiguous specification requires clarification by the specification owner.
 
+## 7. Extensible boundaries and minimal responsibility
+
+A module SHOULD define the smallest coherent responsibility, not a fixed list of unrelated representations, policies, channels, or behaviors. Treat variable data types, encodings, processing strategies, lifecycle protocols and integrations as independently publishable versioned capabilities when they can evolve separately. Do not create unnecessary wrappers or speculative modules; split where an independent capability has a concrete use or independently evolving contract.
+
+A base module MUST NOT enumerate a closed set of future extensions as a condition of its general responsibility. New capability adoption MUST be explicit and voluntary through the composition, declared interfaces, adapters or the generic extension mechanism. Existing base specifications, implementations and consumers remain unchanged when a compatible independent capability is added, disabled, replaced or removed. An extension MUST NOT introduce an implicit data-format agreement or grant privileges through the technical context.
+
+Before accepting a module design, demonstrate a concrete independent extension scenario and verify that an unrelated future capability can be connected without changes to the module's source, manifest, existing contracts or the core. If this cannot be expressed through the existing generic protocol, record a minimal reproducible gap and obtain an explicit decision before extending the protocol. Do not solve a local limitation by hardcoding a domain rule in the core.
 ## Normative sources
 
 - BCP 14 / RFC 2119: https://www.rfc-editor.org/rfc/rfc2119
